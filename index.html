@@ -305,7 +305,7 @@ async function geocode(q){
  }catch(error){nominatimError=error}
  /* Tweede onafhankelijke adresbron als Nominatim niet reageert of geen resultaat geeft. */
  try{
-  const response=await fetch('https://photon.komoot.io/api/?limit=1&lang=nl&q='+encodeURIComponent(q),{headers:{'Accept':'application/json'},cache:'no-store'});
+  const response=await fetch('https://photon.komoot.io/api/?limit=1&q='+encodeURIComponent(q),{headers:{'Accept':'application/json'},cache:'no-store'});
   if(!response.ok)throw Error('Alternatieve adresdienst HTTP '+response.status);
   const data=await response.json(),feature=data.features?.[0];
   if(feature?.geometry?.coordinates?.length===2){
