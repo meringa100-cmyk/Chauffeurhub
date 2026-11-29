@@ -323,13 +323,19 @@ async function geocode(q){
 async function requestOsrm(service,coords,query){
  const bases=['https://router.project-osrm.org','https://routing.openstreetmap.de/routed-car'];
  const errors=[];
+ const coordinateList=String(coords||'').split(';');
+ if(coordinateList.length<2||coordinateList.some(pair=>{const p=pair.split(',');return p.length!==2||!p.every(v=>v.trim()!==''&&Number.isFinite(Number(v)))})){
+  throw Error('Ongeldige coördinaten voor de route ('+coordinateList.length+' punten). Controleer vertrekpunt en ophaaladressen.');
+ }
  for(const base of bases){
   try{
-   const response=await fetch(base+'/'+service+'/v1/driving/'+coords+'?'+query,{cache:'no-store'});
-   if(!response.ok)throw Error('HTTP '+response.status);
-   const data=await response.json();
-   if(data.code==='Ok'&&(service!=='route'||data.routes?.length))return data;
-   throw Error(data.message||data.code||'Geen route beschikbaar');
+   const url=base+'/'+service+'/v1/driving/'+coords+'?'+query;
+   const response=await fetch(url,{cache:'no-store'});
+   const raw=await response.text();
+   let data=null;try{data=JSON.parse(raw)}catch(_){}
+   if(!response.ok)throw Error('HTTP '+response.status+(data?.message?' · '+data.message:raw?' · '+raw.slice(0,180):''));
+   if(data?.code==='Ok'&&(service!=='route'||data.routes?.length))return data;
+   throw Error(data?.message||data?.code||'Geen route beschikbaar');
   }catch(error){errors.push((new URL(base)).host+': '+(error.message||'verbindingsfout'))}
  }
  throw Error('Routeberekening niet beschikbaar. '+errors.join(' · '));
