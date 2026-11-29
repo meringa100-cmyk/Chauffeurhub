@@ -165,27 +165,7 @@ const $=s=>document.querySelector(s), box=$('#addresses');
  activate(initial);
 })();
 let gps=null,map=null,layer=null,markers=[],hubPlannerOrderLocked=false,driverStops=[],completedStops=new Set(),arrivedStops=new Set(),stopResults={},nextStopUrl='',rideFinished=false,savedRouteGeometry=null,savedRoutePoints=[],activeRideId=null,activeDemoTripId=null;const RIDE_STORAGE_KEY='chauffeurshub_active_ride_v3';
-/* Maak de hoofdonderdelen inklapbaar voor een kortere mobiele pagina. */
-document.querySelectorAll('.hub-tab-panel > section.card').forEach((card,index)=>{
-  const heading=card.querySelector('h3');
-  if(!heading)return;
-  const content=document.createElement('div');content.className='fold-content';
-  content.id='fold-content-'+(index+1);
-  while(heading.nextSibling)content.appendChild(heading.nextSibling);
-  const toggle=document.createElement('button');toggle.type='button';toggle.className='fold-toggle';
-  toggle.setAttribute('aria-controls',content.id);
-  const isMapCard=card.querySelector('#map')!==null;
-  const initiallyOpen=index===0||isMapCard;
-  content.hidden=!initiallyOpen;
-  if(isMapCard){
-    /* Keep the entire map section visible and remove any fold control. */
-    card.appendChild(content);
-    return;
-  }
-  const updateToggle=()=>{toggle.setAttribute('aria-expanded',String(!content.hidden));toggle.innerHTML='<span class="fold-symbol">'+(content.hidden?'＋':'−')+'</span> '+(content.hidden?'Openen':'Inklappen')};
-  toggle.addEventListener('click',()=>{content.hidden=!content.hidden;updateToggle()});
-  heading.appendChild(toggle);card.appendChild(content);updateToggle();
-});
+/* V10.7: tabbladen vervangen de oude inklapbare lange pagina; inhoud blijft per scherm zichtbaar. */
 function add(value='',childName='',stopId='',scheduledTime='',plannerId=''){if(box.children.length>=8){status('Maximaal 8 ophaaladressen per bus. Niet alle ritten zijn ingeladen; controleer de Planner-indeling.',true);return}let d=document.createElement('div');d.className='entry';d.innerHTML='<span class="num">'+(box.children.length+1)+'</span><div class="entry-fields"><input class="child-name" placeholder="Naam kind (optioneel)" aria-label="Naam kind"><input class="addr" placeholder="Straat huisnummer, plaats" aria-label="Ophaaladres" required></div><button class="remove" aria-label="Verwijder stop">×</button>';d.querySelector('.addr').value=value;d.querySelector('.addr').dataset.stopId=stopId;d.querySelector('.addr').dataset.scheduledTime=scheduledTime;d.querySelector('.addr').dataset.plannerId=plannerId;d.dataset.stopId=stopId;d.querySelector('.child-name').value=childName;d.querySelector('.remove').onclick=()=>{d.remove();renumber()};box.appendChild(d);renumber()}
 function renumber(){[...box.children].forEach((e,i)=>e.querySelector('.num').textContent=i+1)}
 function status(t,err=false){$('#status').textContent=t;$('#status').className='status'+(err?' error':'')}
