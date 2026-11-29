@@ -242,7 +242,11 @@ function saveRideProgress(){try{if(!driverStops.length){localStorage.removeItem(
  $('#rideNotice').textContent='Alle stops zijn afgehandeld. Aankomst op school wordt nu aan de planner gemeld…';
  $('#rideNotice').className='driver-notice';
  try{
-  if(activeDemoTripId){
+  const plannerLinkedStops=driverStops.filter(stop=>stop.plannerId);
+  if(plannerLinkedStops.length){
+   for(const stop of plannerLinkedStops){const ok=await syncDemoStatus(stop,'school');if(!ok)throw Error('Schoolstatus kon niet worden bevestigd voor '+(stop.childName||stop.address));}
+   $('#rideNotice').textContent='✓ Alle '+driverStops.length+' stops afgehandeld. Schoolstatus voor '+plannerLinkedStops.length+' gekoppelde rit(ten) bevestigd in Taxi Planner. Ritrapport wordt afgesloten.';
+  }else if(activeDemoTripId){
    const r=await fetch('https://chauffeurshub-api-meringa100-cmyk.vercel.app/api/demo-rit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({environment:'demo',tripId:activeDemoTripId,eventType:'trip_completed',destination:$('#school').value.trim(),arrivalTime:new Date().toISOString(),stopResults:driverStops.map((stop,index)=>({stopId:stop.stopId,status:stopResults[index]}))})});
    const data=await r.json();if(!r.ok)throw Error(data.error||'HTTP '+r.status);
    $('#rideNotice').textContent='✓ Alle '+driverStops.length+' stops afgehandeld. Aankomst op school gemeld aan Taxi Planner. Ritrapport wordt afgesloten.';
