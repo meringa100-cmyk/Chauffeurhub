@@ -281,7 +281,45 @@ $('#loadGitHubDemo').onclick=async()=>{
 };
 $('#gps').onclick=()=>{if(!window.isSecureContext){$('#gpsstatus').textContent='GPS vereist HTTPS. Open de gepubliceerde GitHub Pages-website, niet de GitHub-bestandsvoorvertoning.';return}if(!navigator.geolocation){$('#gpsstatus').textContent='Deze browser ondersteunt geen GPS-locatie.';return}$('#gps').disabled=true;$('#gpsstatus').textContent='Locatie opvragen…';navigator.geolocation.getCurrentPosition(p=>{gps={lat:p.coords.latitude,lon:p.coords.longitude,label:'Huidige GPS-locatie'};$('#start').value='Mijn huidige locatie (GPS)';$('#gpsstatus').textContent='GPS vastgelegd (nauwkeurigheid circa '+Math.round(p.coords.accuracy)+' m).';$('#gps').disabled=false;$('#gps').textContent='✓ GPS vastgelegd'},e=>{$('#gpsstatus').textContent=e.code===1?'Locatietoegang geweigerd. Sta locatie toe in de browserinstellingen.':'Locatie niet gevonden. Controleer GPS en probeer opnieuw.';$('#gps').disabled=false}, {enableHighAccuracy:true,timeout:15000,maximumAge:60000})};
 $('#start').addEventListener('input',()=>{if(!$('#start').value.includes('Mijn huidige locatie'))gps=null});
-async function geocode(q){let r;try{r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(q),{headers:{'Accept-Language':'nl'}})}catch(e){throw Error('Verbinding met de adreszoekdienst (OpenStreetMap/Nominatim) mislukt. Probeer opnieuw via wifi of mobiel internet.')}if(!r.ok)throw Error('Adreszoekdienst gaf HTTP '+r.status+'.');let a=await r.json();if(!a.length)throw Error('Adres niet gevonden: '+q);return {lat:+a[0].lat,lon:+a[0].lon,label:a[0].display_name}}
+const geocodeCache=new Map();
+let lastNominatimRequest=0;
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function geocode(q){
+ const key=String(q||'').trim().toLowerCase();
+ if(geocodeCache.has(key))return geocodeCache.get(key);
+ let nominatimError=null;
+ try{
+  /* Respecteer de Nominatim-limiet: maximaal ongeveer één aanvraag per seconde. */
+  const pause=Math.max(0,1100-(Date.now()-lastNominatimRequest));
+  if(pause)await wait(pause);
+  lastNominatimRequest=Date.now();
+  const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=nl&q='+encodeURIComponent(q);
+  const response=await fetch(url,{headers:{'Accept-Language':'nl'},cache:'no-store'});
+  if(!response.ok)throw Error('Nominatim HTTP '+response.status);
+  const results=await response.json();
+  if(results.length){
+   const place={lat:+results[0].lat,lon:+results[0].lon,label:results[0].display_name};
+   geocodeCache.set(key,place);return place;
+  }
+  nominatimError=Error('Adres niet gevonden via Nominatim');
+ }catch(error){nominatimError=error}
+ /* Tweede onafhankelijke adresbron als Nominatim niet reageert of geen resultaat geeft. */
+ try{
+  const response=await fetch('https://photon.komoot.io/api/?limit=1&lang=nl&q='+encodeURIComponent(q),{headers:{'Accept':'application/json'},cache:'no-store'});
+  if(!response.ok)throw Error('Alternatieve adresdienst HTTP '+response.status);
+  const data=await response.json(),feature=data.features?.[0];
+  if(feature?.geometry?.coordinates?.length===2){
+   const [lon,lat]=feature.geometry.coordinates,p=feature.properties||{};
+   const label=[p.name,p.housenumber,p.street,p.postcode,p.city||p.town||p.village].filter(Boolean).join(' ');
+   const place={lat:+lat,lon:+lon,label:label||q};
+   geocodeCache.set(key,place);return place;
+  }
+  throw Error('Adres niet gevonden');
+ }catch(fallbackError){
+  if(nominatimError?.message?.includes('niet gevonden'))throw Error('Adres niet gevonden: '+q+'. Controleer straat, huisnummer en plaats.');
+  throw Error('Adres zoeken is tijdelijk niet beschikbaar. OpenStreetMap: '+(nominatimError?.message||'geen verbinding')+'; reserve-adresdienst: '+(fallbackError?.message||'geen verbinding')+'. Probeer het later opnieuw.');
+ }
+}
 function minsText(n){n=Math.round(n);return n<60?n+' min':Math.floor(n/60)+' u '+n%60+' min'}
 function routeManeuverText(step){const m=step.maneuver||{},type=m.type||'continue',mod=m.modifier||'',street=step.name?' op '+step.name:'';const dirs={left:'linksaf',right:'rechtsaf','slight left':'licht links aanhouden','slight right':'licht rechts aanhouden','sharp left':'scherp linksaf','sharp right':'scherp rechtsaf',straight:'rechtdoor',uturn:'keer om'};const d=dirs[mod]||'';const labels={depart:'Vertrek',arrive:'Aankomst',turn:d||'Sla af','new name':'Vervolg',continue:d||'Ga rechtdoor',merge:'Voeg in','on ramp':'Neem de oprit','off ramp':'Neem de afrit',fork:d?'Houd '+d.replace(/^licht /,'')+' aan':'Houd de juiste rijstrook aan','end of road':d||'Aan het einde van de weg',roundabout:'Neem de rotonde',rotary:'Neem de rotonde','roundabout turn':'Neem de rotonde','exit roundabout':'Verlaat de rotonde',notification:'Let op'};let label=labels[type]||'Vervolg';if(type==='turn'||type==='continue'||type==='new name'||type==='end of road')return label+(street?street:'');return label+(d&&type!=='fork'?' · '+d:'')+street}
 function renderRouteSteps(route){const host=$('#routeSteps');if(!host)return;const steps=(route.legs||[]).flatMap((leg,legIndex)=>(leg.steps||[]).map(step=>({...step,legIndex})));if(!steps.length){host.textContent='De route is berekend, maar de routebeschrijving is niet beschikbaar. Open Google Maps voor navigatie.';return}host.innerHTML=steps.map((step,i)=>{const distance=step.distance>=1000?(step.distance/1000).toFixed(1).replace('.',',')+' km':Math.round(step.distance)+' m';const instruction=routeManeuverText(step);return '<div class="timeline" style="display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center"><b style="display:grid;place-items:center;background:#e8f1e9;color:#176b4d;border-radius:9px;min-height:34px">' +(i+1)+'</b><span><b>'+esc(instruction)+'</b><br><span class="hint">'+(step.ref?'Weg '+esc(step.ref):'')+(step.destinations?' · '+esc(step.destinations):'')+'</span></span><b style="white-space:nowrap">'+distance+'</b></div>'}).join('')}
